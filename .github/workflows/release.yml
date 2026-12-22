@@ -1,0 +1,101 @@
+name: Build and Release ccminer
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux-x64:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install CUDA 11.8 and build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential automake autoconf pkg-config libcurl4-openssl-dev \
+            libssl-dev libjansson-dev libgmp-dev zlib1g-dev wget ca-certificates
+          wget -q https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2204/x86_64/cuda-keyring_1.1-1_all.deb
+          sudo dpkg -i cuda-keyring_1.1-1_all.deb
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cuda-toolkit-11-8
+
+      - name: Build ccminer (Linux x64)
+        run: |
+          export PATH="/usr/local/cuda-11.8/bin:$PATH"
+          export LD_LIBRARY_PATH="/usr/local/cuda-11.8/lib64:${LD_LIBRARY_PATH:-}"
+          sed -i 's/\r$//' autogen.sh configure.sh build.sh configure.ac Makefile.am
+          chmod +x autogen.sh configure.sh build.sh
+          ./autogen.sh
+          CUDA_CFLAGS="-O3 -lineno -Xcompiler -Wall -D_FORCE_INLINES -std=c++14" \
+            ./configure CXXFLAGS="-O3 -D_REENTRANT -std=c++14" --with-cuda=/usr/local/cuda-11.8 --with-nvml=libnvidia-ml.so
+          make -j "$(nproc)"
+          mkdir -p dist
+          strip -s ccminer
+          cp ccminer README.md LICENSE.txt dist/
+          tar -czf ccminer-linux-x64-cuda11.8.tar.gz -C dist .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ccminer-linux-x64
+          path: ccminer-linux-x64-cuda11.8.tar.gz
+
+  windows-x64:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install CUDA 11.8
+        uses: Jimver/cuda-toolkit@v0.2.21
+        with:
+          cuda: '11.8.0'
+          sub-packages: '["nvcc", "cudart", "visual_studio_integration"]'
+          method: 'network'
+
+      - name: Upgrade ccminer.vcxproj to VS2022 / CUDA 11.8 / sm_52..sm_89
+        shell: pwsh
+        run: |
+          $p = "ccminer.vcxproj"
+          $txt = Get-Content $p -Raw
+          $txt = $txt -replace '<PlatformToolset>v120</PlatformToolset>', '<PlatformToolset>v143</PlatformToolset>'
+          $txt = $txt -replace 'CUDA 9\.0\.(props|targets)', 'CUDA 11.8.$1'
+          $txt = $txt -replace 'compute_52,sm_52', 'compute_52,sm_52;compute_61,sm_61;compute_75,sm_75;compute_86,sm_86;compute_89,sm_89'
+          $txt = $txt -replace 'compute_50,sm_50', 'compute_52,sm_52;compute_61,sm_61;compute_75,sm_75;compute_86,sm_86;compute_89,sm_89'
+          Set-Content -Path $p -Value $txt -Encoding UTF8
+
+      - name: Build ccminer.exe (Release x64)
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Run MSBuild
+        shell: pwsh
+        run: |
+          msbuild ccminer.sln /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=10.0 /m
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          Copy-Item x64\Release\* dist\ -Recurse -Force
+          Compress-Archive -Path dist\* -DestinationPath ccminer-windows-x64-cuda11.8.zip -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ccminer-windows-x64
+          path: ccminer-windows-x64-cuda11.8.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux-x64, windows-x64]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true
