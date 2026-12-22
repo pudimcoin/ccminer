@@ -58,9 +58,17 @@ jobs:
           sub-packages: '["nvcc", "cudart", "visual_studio_integration"]'
           method: 'network'
 
-      - name: Upgrade ccminer.vcxproj to VS2022 / CUDA 11.8 / sm_52..sm_89
+      - name: Install static curl, openssl, zlib via vcpkg
         shell: pwsh
         run: |
+          $vcpkg = "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe"
+          & $vcpkg install --triplet x64-windows-static "curl[core,openssl]" openssl zlib
+
+      - name: Upgrade ccminer.vcxproj to VS2022 / CUDA 11.8 / sm_52..sm_89 / vcpkg static libs
+        shell: pwsh
+        run: |
+          $vcpkgInc = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows-static\include"
+          $vcpkgLib = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows-static\lib"
           $p = "ccminer.vcxproj"
           $txt = Get-Content $p -Raw
           $txt = $txt -replace '<PlatformToolset>v120</PlatformToolset>', '<PlatformToolset>v143</PlatformToolset>'
@@ -68,6 +76,12 @@ jobs:
           $arches = 'compute_52,sm_52;compute_61,sm_61;compute_75,sm_75;compute_86,sm_86;compute_89,sm_89'
           $txt = [regex]::Replace($txt, '(<CodeGeneration[^>]*>)[^<]+(</CodeGeneration>)', "`${1}$arches`${2}")
           $txt = $txt -replace '(<CudaCompile>)', "`$1`r`n      <AdditionalOptions>-allow-unsupported-compiler -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH %(AdditionalOptions)</AdditionalOptions>"
+          $txt = $txt.Replace('compat\curl-for-windows\curl\include;', '')
+          $txt = $txt.Replace('compat\curl-for-windows\openssl\openssl\include;', '')
+          $txt = $txt.Replace('compat\curl-for-windows\zlib;', '')
+          $txt = $txt.Replace('<AdditionalIncludeDirectories>.;', "<AdditionalIncludeDirectories>.;$vcpkgInc;")
+          $txt = $txt.Replace('compat\curl-for-windows\out\x64\Release\lib;', "$vcpkgLib;")
+          $txt = $txt.Replace('libcurl.x64.lib;openssl.x64.lib;zlib.x64.lib', 'libcurl.lib;libssl.lib;libcrypto.lib;zlib.lib;crypt32.lib;bcrypt.lib;normaliz.lib;secur32.lib;iphlpapi.lib')
           Set-Content -Path $p -Value $txt -Encoding UTF8
 
       - name: Build ccminer.exe (Release x64)
@@ -77,8 +91,11 @@ jobs:
         shell: pwsh
         run: |
           msbuild ccminer.sln /p:Configuration=Release /p:Platform=x64 /p:WindowsTargetPlatformVersion=10.0 /m
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Path dist -Force | Out-Null
-          Copy-Item x64\Release\* dist\ -Recurse -Force
+          Copy-Item x64\Release\ccminer.exe dist\ -Force
+          if (Test-Path x64\Release\*.dll) { Copy-Item x64\Release\*.dll dist\ -Force }
+          Copy-Item README.md, LICENSE.txt dist\ -Force
           Compress-Archive -Path dist\* -DestinationPath ccminer-windows-x64-cuda11.8.zip -Force
 
       - uses: actions/upload-artifact@v4
