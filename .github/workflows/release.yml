@@ -65,8 +65,8 @@ jobs:
           $txt = Get-Content $p -Raw
           $txt = $txt -replace '<PlatformToolset>v120</PlatformToolset>', '<PlatformToolset>v143</PlatformToolset>'
           $txt = $txt -replace 'CUDA 9\.0\.(props|targets)', 'CUDA 11.8.$1'
-          $txt = $txt -replace 'compute_52,sm_52', 'compute_52,sm_52;compute_61,sm_61;compute_75,sm_75;compute_86,sm_86;compute_89,sm_89'
-          $txt = $txt -replace 'compute_50,sm_50', 'compute_52,sm_52;compute_61,sm_61;compute_75,sm_75;compute_86,sm_86;compute_89,sm_89'
+          $arches = 'compute_52,sm_52;compute_61,sm_61;compute_75,sm_75;compute_86,sm_86;compute_89,sm_89'
+          $txt = [regex]::Replace($txt, '(<CodeGeneration[^>]*>)[^<]+(</CodeGeneration>)', "`${1}$arches`${2}")
           Set-Content -Path $p -Value $txt -Encoding UTF8
 
       - name: Build ccminer.exe (Release x64)
