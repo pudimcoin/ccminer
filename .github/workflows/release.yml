@@ -67,6 +67,7 @@ jobs:
           $txt = $txt -replace 'CUDA 9\.0\.(props|targets)', 'CUDA 11.8.$1'
           $arches = 'compute_52,sm_52;compute_61,sm_61;compute_75,sm_75;compute_86,sm_86;compute_89,sm_89'
           $txt = [regex]::Replace($txt, '(<CodeGeneration[^>]*>)[^<]+(</CodeGeneration>)', "`${1}$arches`${2}")
+          $txt = $txt -replace '(<CudaCompile>)', "`$1`r`n      <AdditionalOptions>-allow-unsupported-compiler %(AdditionalOptions)</AdditionalOptions>"
           Set-Content -Path $p -Value $txt -Encoding UTF8
 
       - name: Build ccminer.exe (Release x64)
