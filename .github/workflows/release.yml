@@ -81,7 +81,15 @@ jobs:
           $txt = $txt.Replace('compat\curl-for-windows\zlib;', '')
           $txt = $txt.Replace('<AdditionalIncludeDirectories>.;', "<AdditionalIncludeDirectories>.;$vcpkgInc;")
           $txt = $txt.Replace('compat\curl-for-windows\out\x64\Release\lib;', "$vcpkgLib;")
-          $zlibName = if (Test-Path "$vcpkgLib\zlib.lib") { 'zlib.lib' } elseif (Test-Path "$vcpkgLib\zs.lib") { 'zs.lib' } else { 'zlibstatic.lib' }
+          $zlibName = @('libzs.lib', 'zs.lib', 'zlib.lib', 'zlibstatic.lib') | Where-Object { Test-Path "$vcpkgLib\$_" } | Select-Object -First 1
+          if (-not $zlibName) {
+            throw "No static zlib library found in $vcpkgLib"
+          }
+          foreach ($reqLib in @('libcurl.lib', 'libssl.lib', 'libcrypto.lib', $zlibName)) {
+            if (-not (Test-Path "$vcpkgLib\$reqLib")) {
+              throw "Missing required vcpkg library: $vcpkgLib\$reqLib"
+            }
+          }
           Write-Host "Using vcpkg libs in $vcpkgLib (zlib -> $zlibName):"
           Get-ChildItem "$vcpkgLib\*.lib" | Select-Object -ExpandProperty Name
           $txt = $txt.Replace('libcurl.x64.lib;openssl.x64.lib;zlib.x64.lib', "libcurl.lib;libssl.lib;libcrypto.lib;$zlibName;crypt32.lib;bcrypt.lib;normaliz.lib;secur32.lib;iphlpapi.lib")
