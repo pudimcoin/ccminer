@@ -34,7 +34,7 @@ jobs:
           chmod +x autogen.sh configure.sh build.sh
           ./autogen.sh
           CUDA_CFLAGS="-O3 -lineno -Xcompiler -Wall -D_FORCE_INLINES -std=c++14" \
-            ./configure CXXFLAGS="-O3 -D_REENTRANT -std=c++14" --with-cuda=/usr/local/cuda-11.8 --with-nvml=libnvidia-ml.so
+            ./configure CXXFLAGS="-O3 -D_REENTRANT -std=c++14" LDFLAGS="-L/usr/local/cuda-11.8/lib64/stubs" --with-cuda=/usr/local/cuda-11.8 --with-nvml=libnvidia-ml.so
           make -j "$(nproc)"
           mkdir -p dist
           strip -s ccminer
