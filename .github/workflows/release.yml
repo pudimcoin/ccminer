@@ -81,7 +81,10 @@ jobs:
           $txt = $txt.Replace('compat\curl-for-windows\zlib;', '')
           $txt = $txt.Replace('<AdditionalIncludeDirectories>.;', "<AdditionalIncludeDirectories>.;$vcpkgInc;")
           $txt = $txt.Replace('compat\curl-for-windows\out\x64\Release\lib;', "$vcpkgLib;")
-          $txt = $txt.Replace('libcurl.x64.lib;openssl.x64.lib;zlib.x64.lib', 'libcurl.lib;libssl.lib;libcrypto.lib;zlib.lib;crypt32.lib;bcrypt.lib;normaliz.lib;secur32.lib;iphlpapi.lib')
+          $zlibName = if (Test-Path "$vcpkgLib\zlib.lib") { 'zlib.lib' } elseif (Test-Path "$vcpkgLib\zs.lib") { 'zs.lib' } else { 'zlibstatic.lib' }
+          Write-Host "Using vcpkg libs in $vcpkgLib (zlib -> $zlibName):"
+          Get-ChildItem "$vcpkgLib\*.lib" | Select-Object -ExpandProperty Name
+          $txt = $txt.Replace('libcurl.x64.lib;openssl.x64.lib;zlib.x64.lib', "libcurl.lib;libssl.lib;libcrypto.lib;$zlibName;crypt32.lib;bcrypt.lib;normaliz.lib;secur32.lib;iphlpapi.lib")
           Set-Content -Path $p -Value $txt -Encoding UTF8
 
       - name: Build ccminer.exe (Release x64)
